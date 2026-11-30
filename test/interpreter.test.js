@@ -3,8 +3,9 @@ import test from 'node:test'
 import { createInterpreter } from '../interpreter.js'
 import { languageCode, languageNames } from '../public/languages.js'
 
-test('routes both directions of the default Hindi–Kannada conversation', () => {
+test('learns the reply language from the first translated turn', () => {
   const interpreter = createInterpreter()
+  assert.deepEqual(interpreter.accept('ಐವತ್ತು ರೂಪಾಯಿ.', 'kn-IN'), { type: 'needs-reply-language', source: 'kn' })
   assert.deepEqual(interpreter.accept('यह कितने का है?', 'hi-IN'), { type: 'turn', source: 'hi', target: 'kn' })
   assert.deepEqual(interpreter.accept('ಐವತ್ತು ರೂಪಾಯಿ.', 'kn-IN'), { type: 'turn', source: 'kn', target: 'hi' })
   assert.equal(interpreter.accept('ಇದು ಎಷ್ಟು?').target, 'hi')
@@ -27,21 +28,23 @@ test('commands select arbitrary supported pairs, one-way mode and stop', () => {
   assert.deepEqual(interpreter.accept('ಅನುವಾದ ನಿಲ್ಲಿಸಿ.'), { type: 'stop' })
 })
 
-test('a spoken request uses the language of the request and the named destination', () => {
+test('the command selects a destination and conversational speech sets the reply language', () => {
   const interpreter = createInterpreter()
   assert.deepEqual(interpreter.accept('I want to translate into Spanish.'),
-    { type: 'mode', mode: 'conversation', home: 'en', target: 'es' })
-  assert.equal(interpreter.expectedSource(), 'en')
+    { type: 'mode', mode: 'conversation', home: null, target: 'es' })
+  assert.equal(interpreter.expectedSource(), null)
+  assert.equal(interpreter.accept('Sí, claro.', 'es-ES').type, 'needs-reply-language')
   assert.equal(interpreter.accept('Could you save me a seat?', 'en-IN').target, 'es')
   assert.equal(interpreter.expectedSource(), 'es')
   assert.equal(interpreter.accept('Sí, claro.', 'es-ES').target, 'en')
   assert.deepEqual(interpreter.accept('मुझे स्पैनिश में ट्रांसलेट करना है।', 'hi-IN'),
-    { type: 'mode', mode: 'conversation', home: 'hi', target: 'es' })
+    { type: 'mode', mode: 'conversation', home: 'en', target: 'es' })
 })
 
 test('separates complete voice commands from regular speech', () => {
   const interpreter = createInterpreter()
   assert.equal(interpreter.accept('Mala Kannada madhi bolaicha ahe').type, 'mode')
+  assert.equal(interpreter.accept('मला उद्या बाजारात जायचं आहे.', 'mr-IN').target, 'kn')
   assert.equal(interpreter.accept('ನನಗೆ ಹಿಂದಿಯಲ್ಲಿ ಮಾತನಾಡಬೇಕು.').target, 'hi')
   assert.equal(interpreter.accept('अगर मैं कहूँ अनुवाद बंद करो तो क्या होगा?', 'hi-IN').type, 'turn')
   assert.equal(interpreter.accept('Translate into Klingon.').type, 'unsupported-command')

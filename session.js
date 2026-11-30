@@ -179,10 +179,9 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
       send({ type: 'partial', text: '' })
       if (turn.text) {
         let setup
-        const source = interpreter.detectedSource(turn.text, turn.languageCode)
         if (!commandFor(turn.text) && mayRequestTranslation(turn.text) && provider.conversationSetup) {
           try {
-            setup = await provider.conversationSetup(turn.text, source, cancellation.signal)
+            setup = await provider.conversationSetup(turn.text, cancellation.signal)
           } catch { /* Treat unclassified speech as conversation. */ }
         }
         if (!cancellation.signal.aborted) finishTurn(turn.text, turn.languageCode, chunks, setup, turn.voice)
@@ -219,7 +218,7 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
         const mode = interpreter.select(control.target)
         if (mode) { previousTurn = undefined; send(mode) }
       }
-      if (control?.type === 'select-pair' && typeof control.home === 'string' && typeof control.target === 'string') {
+      if (control?.type === 'select-pair' && typeof control.target === 'string') {
         const mode = interpreter.selectPair(control.home, control.target)
         if (mode) { previousTurn = undefined; send(mode) }
       }
@@ -286,6 +285,9 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
     if (!action.target) {
       if (action.type === 'unknown-source') {
         send({ type: 'turn-error', id, message: 'Could not identify the spoken language. Try a slightly longer phrase.' })
+      }
+      if (action.type === 'needs-reply-language') {
+        send({ type: 'turn-error', id, message: 'Speak in your language first so replies can be translated back to you.' })
       }
       return
     }

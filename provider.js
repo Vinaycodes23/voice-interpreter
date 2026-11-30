@@ -244,14 +244,14 @@ export function createProvider(apiKey, connect = (url) => new WebSocket(url, { h
         'Transcribe only intelligible speech in this recording. Detect the dominant spoken language independently on every clip, without assuming a language from the script or from borrowed words. Marathi, Hindi, Nepali and Konkani can share Devanagari. Distinguish them using the words, endings, and audio. Preserve slang, informal grammar, English loanwords and code-switching as spoken. Use the speaker’s normal script. Return the dominant BCP-47 language tag or und if uncertain. If there is no understandable speech, return empty text. Do not translate, respond or invent speech.',
         { text: { type: 'STRING' }, languageCode: { type: 'STRING' } }, signal)
     },
-    async conversationSetup(text, source, signal) {
-      const result = await contextualAudio([], 'Classify this utterance for a voice interpreter. Set setup to true only when the speaker directly asks to start talking to someone or translating in a specific language, or explicitly chooses two languages. When the speaker corrects or repeats a request, use the final completed request to determine the target. Treat a first named language as source only when both roles are unambiguous. Ordinary questions, quoted phrases, and talk about languages are not setup requests. Use BCP-47 language codes. If a single destination is named, source is the language of the request. Return empty language codes for a non-request. Do not answer the utterance.',
+    async conversationSetup(text, signal) {
+      const result = await contextualAudio([], 'Classify this utterance for a voice interpreter. Set setup to true only when the speaker directly asks to start talking to someone or translating in a specific language, or explicitly chooses two languages. When the speaker corrects or repeats a request, use the final completed request to determine the target. Set source only when the speaker explicitly names both languages and their roles are unambiguous. Otherwise, leave source empty. Ordinary questions, quoted phrases, and talk about languages are not setup requests. Use BCP-47 language codes. Return empty language codes for a non-request. Do not answer the utterance.',
         { setup: { type: 'BOOLEAN' }, source: { type: 'STRING' }, target: { type: 'STRING' } },
         AbortSignal.any([signal, AbortSignal.timeout(2500)]), text, BACKUP_TRANSLATION_URL)
-      const home = languageCode(result?.source) || source
+      const home = languageCode(result?.source)
       const target = languageCode(result?.target)
-      if (result?.setup === true && home && target && home !== target) {
-        return { mode: 'conversation', home, target, explicitPair: true }
+      if (result?.setup === true && target && home !== target) {
+        return { mode: 'conversation', home, target, explicitPair: Boolean(home) }
       }
       return null
     },

@@ -8,7 +8,7 @@ docker compose up --build
 
 Open `http://localhost:3000` and select **Play the recorded demo**. The `docker-compose.yml` publishes port 3000 and starts without a `.env` file or API keys. The audio and transcript capture six test turns from the interpreter, using synthesized inputs. The demo shows Marathi, English and Hindi switching with Kannada replies on one phone. It does not capture microphone audio or contact the speech provider. Docker needs internet on the first build to download the base image and dependencies. Live interpretation of new speech needs a Gemini API key on the server.
 
-Voice Interpreter runs an in-person conversation on one phone. Kannada is selected at startup, with Hindi for replies until the first other language is heard. Speak Marathi, Hindi, English, or another recognized language. The app detects the language of each phrase and speaks the translation in Kannada. When the other person answers in Kannada, the app translates back into the latest language you spoke. Voice commands and the browser's conversation-language picker can change the selected language.
+Voice Interpreter runs an in-person conversation on one phone. Kannada is selected as the initial conversation language, and you can change it by voice or in the picker. The app detects the language you speak and plays a translation in the selected language. When the other person answers in that language, the app translates back into the most recent language you spoke.
 
 ## Code structure
 
@@ -56,7 +56,7 @@ flowchart LR
 
 1. **Start and capture.** The Android tile uses a brief visible activity to start a microphone foreground service. The iPhone target uses an audio-recording App Intent and Live Activity. The browser starts on its microphone button. All three send 16 kHz mono PCM in 100 ms frames.
 2. **Transcribe.** The server groups frames into turns using audio level and silence. It streams utterances to Gemini Transcribe Live and sends interim and final text back to the phone. If a turn times out, its language is ambiguous, or it uses Devanagari, the server independently checks the buffered audio without assuming Hindi. The phone connection stays open.
-3. **Route.** A request such as “I want to talk in Kannada” sets Kannada as the conversation language. Speech in any supported input language goes to Kannada. Kannada replies go to the most recent non-Kannada language, with the language of the command as the initial fallback. “Stop translation” ends the session. The app acts on commands silently.
+3. **Route.** A request such as “I want to talk in Kannada” sets Kannada as the conversation language. Speech in any supported input language goes to Kannada. The first conversational turn you speak sets the reply language, and switching languages updates it. “Stop translation” ends the session. The app acts on commands silently.
 4. **Translate and play.** The server starts streaming the original audio to Gemini Live Translate while the speaker talks. It checks the wording once the phrase ends, including a separate wording review for Kannada. When the direct audio passes those checks, it can carry over the speaker’s pacing, tone and emotion. Otherwise, the server reads the reviewed wording in a synthetic voice. The browser pauses capture during playback and resumes after a short pause to avoid speaker echo.
 
 ### Connections and data

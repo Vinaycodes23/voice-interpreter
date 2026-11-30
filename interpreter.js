@@ -1,6 +1,5 @@
 import { languageNames, languageCode, nativeNames } from './public/languages.js'
 
-export const HINDI = 'hi'
 export const KANNADA = 'kn'
 
 function normalize(text) {
@@ -23,14 +22,14 @@ for (const [alias, code] of Object.entries({
 })) aliases.set(normalize(alias), code)
 
 const commandPatterns = [
-  ['one-way', 'en', /^(?:translate everything (?:into|to)|speak in) (.+)$/u],
-  ['conversation', 'en', /^(?:please )?(?:(?:i (?:want|would like|need) to )?translate (?:into|to)|i (?:want|would like) to (?:speak|talk) in|conversation in) (.+)$/u],
-  ['conversation', 'hi', /^(?:अब )?(.+) (?:में (?:अनुवाद (?:करो|करें)|बोलो)|mein (?:anuvad karo|bolo))$/u],
-  ['conversation', 'hi', /^(?:मुझे|मुझको)(?: (?:उससे|उनसे))? (.+) में (?:उससे |उनसे )?(?:बात करनी|अनुवाद करना|ट्रांसलेट करना|बोलना) है$/u],
-  ['conversation', 'hi', /^mujhe (.+) (?:mein|me|main) (?:baat karni|anuvad karna|translate karna|bolna) hai$/u],
-  ['conversation', 'mr', /^(?:मला (.+) मध्ये बोलायचं आहे|mala (.+) (?:madhi|madhye) bolaicha ahe)$/u],
-  ['conversation', 'kn', /^(?:ನನಗೆ )?(.+?)(?:ದಲ್ಲಿ|ಯಲ್ಲಿ) (?:ಮಾತನಾಡಬೇಕು|ಅನುವಾದಿಸಬೇಕು)$/u],
-  ['conversation', 'kn', /^(.+?)(?:ಕ್ಕೆ|ಗೆ) ಅನುವಾದಿಸು$/u],
+  ['one-way', /^(?:translate everything (?:into|to)|speak in) (.+)$/u],
+  ['conversation', /^(?:please )?(?:(?:i (?:want|would like|need) to )?translate (?:into|to)|i (?:want|would like) to (?:speak|talk) in|conversation in) (.+)$/u],
+  ['conversation', /^(?:अब )?(.+) (?:में (?:अनुवाद (?:करो|करें)|बोलो)|mein (?:anuvad karo|bolo))$/u],
+  ['conversation', /^(?:मुझे|मुझको)(?: (?:उससे|उनसे))? (.+) में (?:उससे |उनसे )?(?:बात करनी|अनुवाद करना|ट्रांसलेट करना|बोलना) है$/u],
+  ['conversation', /^mujhe (.+) (?:mein|me|main) (?:baat karni|anuvad karna|translate karna|bolna) hai$/u],
+  ['conversation', /^(?:मला (.+) मध्ये बोलायचं आहे|mala (.+) (?:madhi|madhye) bolaicha ahe)$/u],
+  ['conversation', /^(?:ನನಗೆ )?(.+?)(?:ದಲ್ಲಿ|ಯಲ್ಲಿ) (?:ಮಾತನಾಡಬೇಕು|ಅನುವಾದಿಸಬೇಕು)$/u],
+  ['conversation', /^(.+?)(?:ಕ್ಕೆ|ಗೆ) ಅನುವಾದಿಸು$/u],
 ]
 
 export function commandFor(text) {
@@ -44,11 +43,11 @@ export function commandFor(text) {
   if (hindiPair && aliases.has(hindiPair[1]) && aliases.has(hindiPair[2])) {
     return { mode: 'conversation', home: aliases.get(hindiPair[1]), target: aliases.get(hindiPair[2]), explicitPair: true }
   }
-  for (const [mode, sourceHint, pattern] of commandPatterns) {
+  for (const [mode, pattern] of commandPatterns) {
     const match = phrase.match(pattern)
     if (!match) continue
     const target = aliases.get(match.slice(1).find(Boolean))
-    if (target || phrase.startsWith('translate ') || phrase.startsWith('conversation in ')) return { mode, target, sourceHint }
+    if (target || phrase.startsWith('translate ') || phrase.startsWith('conversation in ')) return { mode, target }
   }
   return null
 }
@@ -104,7 +103,7 @@ export function routeConversation(source, home, target) {
 
 export function createInterpreter() {
   let mode = 'conversation'
-  let home = HINDI
+  let home = null
   let target = KANNADA
   let nextSpeaker = home
   function select(nextTarget) {
@@ -112,13 +111,14 @@ export function createInterpreter() {
     mode = nextTarget === 'two-way' ? 'conversation' : 'one-way'
     target = nextTarget === 'two-way' ? KANNADA : nextTarget
     if (mode === 'conversation') {
-      home = HINDI
+      home = null
       nextSpeaker = home
     }
     return { type: 'mode', mode, home, target }
   }
   function selectPair(nextHome, nextTarget) {
-    if (!Object.hasOwn(languageNames, nextHome) || !Object.hasOwn(languageNames, nextTarget) || nextHome === nextTarget) return null
+    if ((nextHome !== null && !Object.hasOwn(languageNames, nextHome)) ||
+        !Object.hasOwn(languageNames, nextTarget) || nextHome === nextTarget) return null
     mode = 'conversation'
     home = nextHome
     target = nextTarget
@@ -137,7 +137,7 @@ export function createInterpreter() {
       return mode === 'conversation' ? nextSpeaker : null
     },
     targetFor(source) {
-      return mode === 'conversation' ? routeConversation(source, home, target) : source === target ? null : target
+      return source ? (mode === 'conversation' ? routeConversation(source, home, target) : source === target ? null : target) : target
     },
     accept(text, detectedLanguage, interpretedCommand = null) {
       const source = detectedSource(text, detectedLanguage)
@@ -148,11 +148,7 @@ export function createInterpreter() {
           return { type: 'unsupported-command' }
         }
         if (command.explicitPair) home = command.home
-        else if (command.mode === 'conversation') {
-          const spokenLanguage = command.sourceHint || source
-          if (spokenLanguage && spokenLanguage !== command.target) home = spokenLanguage
-          else if (command.target === home) home = target
-        }
+        else if (command.mode === 'conversation' && home === command.target) home = null
         mode = command.mode
         target = command.target
         nextSpeaker = home
@@ -160,6 +156,7 @@ export function createInterpreter() {
       }
       if (mode === 'one-way') return { type: 'turn', source, target: source === target ? null : target }
       if (!source) return { type: 'unknown-source', pair: [home, target] }
+      if (source === target && !home) return { type: 'needs-reply-language', source }
       const destination = routeConversation(source, home, target)
       if (source !== target) home = source
       nextSpeaker = destination
