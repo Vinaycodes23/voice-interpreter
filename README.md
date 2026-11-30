@@ -6,7 +6,7 @@
 docker compose up --build
 ```
 
-Open `http://localhost:8080` and select **Play the recorded demo**. The audio and transcript capture six real test turns from the interpreter, using synthetic inputs. The demo shows Marathi, English and Hindi switching with Kannada replies on one phone. It does not capture microphone audio or contact the speech provider. Docker needs internet on the first build to download the base image and dependencies. Live interpretation of new speech needs a Gemini API key on the server.
+Open `http://localhost:3000` and select **Play the recorded demo**. The `docker-compose.yml` publishes port 3000 and starts without a `.env` file or API keys. The audio and transcript capture six test turns from the interpreter, using synthesized inputs. The demo shows Marathi, English and Hindi switching with Kannada replies on one phone. It does not capture microphone audio or contact the speech provider. Docker needs internet on the first build to download the base image and dependencies. Live interpretation of new speech needs a Gemini API key on the server.
 
 Voice Interpreter runs an in-person conversation on one phone. Kannada is selected at startup, with Hindi for replies until the first other language is heard. Speak Marathi, Hindi, English, or another recognized language. The app detects the language of each phrase and speaks the translation in Kannada. When the other person answers in Kannada, the app translates back into the latest language you spoke. Voice commands and the browser's conversation-language picker can change the selected language.
 
