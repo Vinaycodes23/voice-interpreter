@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!server.js
+!session.js
+!interpreter.js
+!provider.js
+!public/
+!public/**
+!Dockerfile

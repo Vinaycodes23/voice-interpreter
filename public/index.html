@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14251e">
+  <meta name="description" content="A live, two-way multilingual voice interpreter.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+  <title>Voice Interpreter</title>
+</head>
+<body>
+  <main class="app">
+    <header class="masthead">
+      <h1 class="brand"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> Voice Interpreter</h1>
+    </header>
+
+    <section class="console" aria-label="Conversation controls">
+      <label class="mode-label" for="mode">Conversation language</label>
+      <select class="mode" id="mode">
+        <option value="kn">Kannada</option>
+      </select>
+      <p class="reply" id="reply" aria-live="polite">Replies in Hindi until you switch languages</p>
+      <div class="controls">
+        <button class="mic" id="mic" type="button" aria-label="Start listening" disabled>
+          <span class="microphone" aria-hidden="true"></span>
+          <span class="stop" aria-hidden="true"></span>
+          <span class="play" aria-hidden="true"></span>
+        </button>
+        <p class="status" id="status" role="status">Tap to start</p>
+        <p class="hint" id="hint">Speak in your language. Ask for a new conversation language anytime.</p>
+      </div>
+    </section>
+
+    <section class="transcript" aria-labelledby="transcript-title">
+      <div class="transcript-header">
+        <h2 id="transcript-title">Transcript</h2>
+        <div class="transcript-actions">
+          <span class="live" id="live" hidden><i></i> Live</span>
+          <button type="button" class="copy" id="copy" disabled>Copy</button>
+        </div>
+      </div>
+      <div class="transcript-body" id="transcript">
+        <p class="empty" id="empty">Your conversation will appear here.</p>
+        <ol id="turns" class="turns" role="log" aria-label="Conversation turns"></ol>
+        <p class="partial" id="partial" hidden></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
