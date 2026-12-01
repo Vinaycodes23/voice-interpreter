@@ -7,7 +7,7 @@ export const nativeNames = { hi: 'हिन्दी', kn: 'ಕನ್ನಡ', ta
 
 export function languageCode(value) {
   if (typeof value !== 'string' || !value.trim()) return null
-  const tag = value.toLowerCase()
+  const tag = value.trim().toLowerCase().replaceAll('_', '-')
   if (/^(?:zh|cmn)(?:-|$)/.test(tag)) return /hant|-(?:tw|hk|mo)$/.test(tag) ? 'zh-Hant' : 'zh-Hans'
   if (/^pt(?:-|$)/.test(tag)) return tag === 'pt-pt' ? 'pt-PT' : 'pt-BR'
   if (/^nb(?:-|$)/.test(tag)) return 'no'

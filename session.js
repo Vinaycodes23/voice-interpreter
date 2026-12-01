@@ -1,4 +1,4 @@
-import { commandFor, createInterpreter, mayRequestTranslation } from './interpreter.js'
+import { commandFor, createInterpreter, mayRequestTranslation, routeConversation } from './interpreter.js'
 import { sendInput } from './provider.js'
 
 const OPEN = 1
@@ -33,6 +33,7 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
   let recognition = Promise.resolve()
   let output = Promise.resolve()
   let previousTurn
+  let waitingTurns = []
 
   function send(message) {
     if (client.readyState === OPEN) client.send(JSON.stringify(message))
@@ -54,12 +55,18 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
     if (cancellation.signal.aborted) return
     clearTimeout(expiry)
     cancellation.abort()
+    waitingTurns = []
     if (live) retireSpeech(live)
     client.close()
   }
 
   function completeWhenDrained() {
-    if (finishing && !activeTurn && !pendingRecognition) void output.then(() => stop({ type: 'stop' }))
+    if (!finishing || activeTurn || pendingRecognition) return
+    for (const { id } of waitingTurns) {
+      send({ type: 'turn-error', id, message: 'The other language was still unknown when you stopped.' })
+    }
+    waitingTurns = []
+    void output.then(() => stop({ type: 'stop' }))
   }
 
   function retireSpeech(channel) {
@@ -216,11 +223,11 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
       }
       if (control?.type === 'select' && typeof control.target === 'string') {
         const mode = interpreter.select(control.target)
-        if (mode) { previousTurn = undefined; send(mode) }
+        if (mode) changeMode(mode)
       }
       if (control?.type === 'select-pair' && typeof control.target === 'string') {
         const mode = interpreter.selectPair(control.home, control.target)
-        if (mode) { previousTurn = undefined; send(mode) }
+        if (mode) changeMode(mode)
       }
       if (control?.type === 'playback' && typeof control.active === 'boolean') {
         clientPlaying = control.active
@@ -271,8 +278,7 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
       return
     }
     if (action.type === 'mode') {
-      previousTurn = undefined
-      send(action)
+      changeMode(action)
       return
     }
     if (action.type === 'unsupported-command') {
@@ -280,8 +286,15 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
       return
     }
 
+    if (action.pair) changeMode(action.pair)
     const id = ++sequence
     send({ type: 'turn', id, text, source: action.source, target: action.target })
+    if (action.type === 'waiting-for-language') {
+      if (waitingTurns.length < MAX_PENDING_TURNS - 1) waitingTurns.push({ id, text, chunks, source: action.source })
+      else send({ type: 'turn-error', id, message: 'Let the other person speak before saying another phrase.' })
+      send({ type: 'notice', message: 'Let the other person speak', hint: 'Ask them to say a few words, or tell the app their language.' })
+      return
+    }
     if (!action.target) {
       if (action.type === 'unknown-source') {
         send({ type: 'turn-error', id, message: 'Could not identify the spoken language. Try a slightly longer phrase.' })
@@ -291,6 +304,33 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
       }
       return
     }
+    enqueueTranslation({ id, text, chunks, source: action.source }, action.target, voice)
+  }
+
+  function changeMode(mode) {
+    previousTurn = undefined
+    send(mode)
+    const held = waitingTurns
+    waitingTurns = []
+    for (const turn of held) {
+      const target = bufferedTarget(turn, mode)
+      if (target) {
+        send({ type: 'route', id: turn.id, source: turn.source, target })
+        enqueueTranslation(turn, target)
+      } else {
+        send({ type: 'turn-error', id: turn.id, message: 'Say this phrase again once both languages are known.' })
+      }
+    }
+  }
+
+  function bufferedTarget(turn, mode) {
+    if (!mode.target) return null
+    if (mode.mode === 'one-way') return turn.source === mode.target ? null : mode.target
+    if (mode.home) return routeConversation(turn.source, mode.home, mode.target)
+    return interpreter.accept(turn.text, turn.source).target
+  }
+
+  function enqueueTranslation({ id, text, chunks, source }, target, voice) {
     if (pendingOutput >= MAX_PENDING_TURNS) {
       voice?.stream.cancel()
       send({ type: 'turn-error', id, message: 'Wait for the translation before starting another turn.' })
@@ -298,14 +338,14 @@ export function runSession(client, provider, { finalWait = FINAL_WAIT_MS } = {})
     }
 
     const context = previousTurn
-    previousTurn = { language: action.source, text: text.slice(0, 360) }
+    previousTurn = { language: source, text: text.slice(0, 360) }
     pendingOutput++
     output = output.then(async () => {
       if (cancellation.signal.aborted) return
       let textSent = false
       try {
-        const result = await provider.interpretTurn(chunks, action.target, cancellation.signal, {
-          text, source: action.source, preparedVoice: voice?.stream, context,
+        const result = await provider.interpretTurn(chunks, target, cancellation.signal, {
+          text, source, preparedVoice: voice?.stream, context,
           onTranslation(text) {
             textSent = true
             send({ type: 'translation', id, text })

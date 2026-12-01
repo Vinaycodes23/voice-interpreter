@@ -7,28 +7,28 @@ const list = $('turns')
 const transcript = $('transcript')
 const modeSelect = $('mode')
 const copy = $('copy')
-const defaultHint = 'Speak in your language. Ask for a new conversation language anytime.'
+const defaultHint = 'Take turns speaking in your own languages.'
 const transcriptKey = 'interpreter-transcript'
 const SPEAKER_TAIL_MS = 650
 let current = null
-let selection = { mode: 'conversation', home: null, target: 'kn' }
+let selection = { mode: 'conversation', home: null, target: null }
+let preferredTarget = null
 let demoOnly = false
 let demoAudio
 
-modeSelect.replaceChildren(...Object.entries(names).sort((left, right) => left[1].localeCompare(right[1]))
+modeSelect.replaceChildren(new Option('Automatic', ''), ...Object.entries(names).sort((left, right) => left[1].localeCompare(right[1]))
   .map(([code, name]) => new Option(name, code)))
-modeSelect.value = selection.target
 
 function setStatus(status, hint = defaultHint) {
   $('status').textContent = status
   $('hint').textContent = hint
 }
 
-function setMode(mode, home = null, target = 'kn') {
+function setMode(mode, home = null, target = null) {
   selection = { mode, home, target }
-  modeSelect.value = target
-  $('reply').textContent = mode === 'one-way' ? `One-way translation into ${names[target]}`
-    : home ? `Replies in ${names[home]}` : 'Replies follow the language you speak.'
+  $('reply').textContent = !target ? 'Learns both languages as you speak.'
+    : mode === 'one-way' ? `One-way translation into ${names[target]}`
+    : home ? `${names[home]} ↔ ${names[target]}` : `Other person speaks ${names[target]}.`
 }
 
 function showPartial(text, source) {
@@ -148,7 +148,7 @@ function finish(session) {
 }
 
 function listeningStatus() {
-  setStatus('Listening', 'Speak a phrase or ask for another language.')
+  setStatus('Listening', selection.target ? defaultHint : 'Say a few words each so the app can hear both languages.')
 }
 
 function enqueuePlayback(session, message) {
@@ -201,9 +201,8 @@ function handleMessage(session, event) {
     case 'ready':
       clearTimeout(session.timeout)
       session.ready = true
-      if (selection.mode === 'one-way') session.socket.send(JSON.stringify({ type: 'select', target: selection.target }))
-      else if (selection.target !== 'kn') {
-        session.socket.send(JSON.stringify({ type: 'select-pair', home: selection.home, target: selection.target }))
+      if (preferredTarget) {
+        session.socket.send(JSON.stringify({ type: 'select-pair', home: null, target: preferredTarget }))
       }
       $('live').hidden = false
       listeningStatus()
@@ -232,7 +231,7 @@ function handleMessage(session, event) {
       break
     case 'mode':
       setMode(message.mode, message.home, message.target)
-      if (!session.playCount) {
+      if (!session.finishing && !session.playCount) {
         listeningStatus()
       }
       break
@@ -256,7 +255,7 @@ async function start() {
     return
   }
 
-  if (selection.mode === 'conversation') setMode(selection.mode, null, selection.target)
+  setMode('conversation', null, preferredTarget)
   const session = { turns: new Map(), playback: Promise.resolve(), playCount: 0, played: new Set(), captureOpen: true }
   current = session
   mic.setAttribute('data-active', '')
@@ -403,11 +402,12 @@ mic.addEventListener('click', () => {
   else void start()
 })
 modeSelect.addEventListener('change', () => {
-  const target = modeSelect.value
-  const home = target === selection.home ? null : selection.home
+  const target = modeSelect.value || null
+  preferredTarget = target
+  const home = target && target !== selection.home ? selection.home : null
   setMode('conversation', home, target)
   if (current?.ready && !current.finishing && current.socket.readyState === WebSocket.OPEN) {
-    current.socket.send(JSON.stringify({ type: 'select-pair', home, target }))
+    current.socket.send(JSON.stringify(target ? { type: 'select-pair', home, target } : { type: 'select', target: 'two-way' }))
   }
 })
 copy.addEventListener('click', async () => {

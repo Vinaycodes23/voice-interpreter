@@ -1,7 +1,5 @@
 import { languageNames, languageCode, nativeNames } from './public/languages.js'
 
-export const KANNADA = 'kn'
-
 function normalize(text) {
   return text.normalize('NFC').toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
@@ -104,12 +102,12 @@ export function routeConversation(source, home, target) {
 export function createInterpreter() {
   let mode = 'conversation'
   let home = null
-  let target = KANNADA
+  let target = null
   let nextSpeaker = home
   function select(nextTarget) {
     if (nextTarget !== 'two-way' && !Object.hasOwn(languageNames, nextTarget)) return null
     mode = nextTarget === 'two-way' ? 'conversation' : 'one-way'
-    target = nextTarget === 'two-way' ? KANNADA : nextTarget
+    target = nextTarget === 'two-way' ? null : nextTarget
     if (mode === 'conversation') {
       home = null
       nextSpeaker = home
@@ -127,6 +125,7 @@ export function createInterpreter() {
   }
   function detectedSource(text, detectedLanguage) {
     const source = languageCode(detectedLanguage)
+    if (source === 'ne' && /\p{Script=Devanagari}/u.test(text)) return source
     return sourceFromScript(text) || sourceFromRomanized(text) || source
   }
   return {
@@ -156,6 +155,15 @@ export function createInterpreter() {
       }
       if (mode === 'one-way') return { type: 'turn', source, target: source === target ? null : target }
       if (!source) return { type: 'unknown-source', pair: [home, target] }
+      if (!target) {
+        if (!home || source === home) {
+          home = source
+          return { type: 'waiting-for-language', source }
+        }
+        target = source
+        nextSpeaker = home
+        return { type: 'turn', source, target: home, pair: { type: 'mode', mode, home, target } }
+      }
       if (source === target && !home) return { type: 'needs-reply-language', source }
       const destination = routeConversation(source, home, target)
       if (source !== target) home = source

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Voice Interpreter",
-  "short_name": "Voice Interpreter",
+  "name": "Apno Jaisa",
+  "short_name": "Apno Jaisa",
   "description": "Live multilingual voice interpretation",
   "start_url": "/",
   "display": "standalone",

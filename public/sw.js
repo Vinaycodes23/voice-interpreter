@@ -1,4 +1,4 @@
-const CACHE = 'vaani-shell-v9'
+const CACHE = 'vaani-shell-v10'
 const shell = ['/', '/style.css', '/app.js', '/languages.js', '/capture.js', '/demo.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {

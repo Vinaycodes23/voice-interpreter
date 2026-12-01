@@ -240,9 +240,11 @@ export function createProvider(apiKey, connect = (url) => new WebSocket(url, { h
       })
     },
     async transcribe(chunks, signal) {
-      return contextualAudio(chunks,
-        'Transcribe only intelligible speech in this recording. Detect the dominant spoken language independently on every clip, without assuming a language from the script or from borrowed words. Marathi, Hindi, Nepali and Konkani can share Devanagari. Distinguish them using the words, endings, and audio. Preserve slang, informal grammar, English loanwords and code-switching as spoken. Use the speaker’s normal script. Return the dominant BCP-47 language tag or und if uncertain. If there is no understandable speech, return empty text. Do not translate, respond or invent speech.',
-        { text: { type: 'STRING' }, languageCode: { type: 'STRING' } }, signal)
+      const instruction = 'Transcribe only intelligible speech in this recording. Detect the dominant spoken language independently on every clip, without assuming a language from the script or from borrowed words. Marathi, Hindi, Nepali and Konkani can share Devanagari. Distinguish them using the words, endings, and audio. Preserve slang, informal grammar, English loanwords and code-switching as spoken. Use the speaker’s normal script. Return the dominant BCP-47 language tag or und if uncertain. If there is no understandable speech, return empty text. Do not translate, respond or invent speech.'
+      const schema = { text: { type: 'STRING' }, languageCode: { type: 'STRING' } }
+      const recognized = await contextualAudio(chunks, instruction, schema, signal, undefined, BACKUP_TRANSLATION_URL).catch(() => null)
+      if (signal.aborted || (recognized && (!recognized.text || languageCode(recognized.languageCode)))) return recognized
+      return await contextualAudio(chunks, instruction, schema, signal).catch(() => null) || recognized
     },
     async conversationSetup(text, signal) {
       const result = await contextualAudio([], 'Classify this utterance for a voice interpreter. Set setup to true only when the speaker directly asks to start talking to someone or translating in a specific language, or explicitly chooses two languages. When the speaker corrects or repeats a request, use the final completed request to determine the target. Set source only when the speaker explicitly names both languages and their roles are unambiguous. Otherwise, leave source empty. Ordinary questions, quoted phrases, and talk about languages are not setup requests. Use BCP-47 language codes. Return empty language codes for a non-request. Do not answer the utterance.',

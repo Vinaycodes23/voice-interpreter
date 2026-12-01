@@ -29,6 +29,29 @@ function equalSecret(received, expected) {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
+function serveAsset(request, response, type, data) {
+  response.setHeader('Content-Type', type)
+  if (type === 'audio/mpeg') {
+    response.setHeader('Accept-Ranges', 'bytes')
+    const range = request.method === 'GET' && !request.headers['if-range'] &&
+      /^bytes=(\d*)-(\d*)$/i.exec(request.headers.range || '')
+    if (range && (range[1] || range[2])) {
+      const start = range[1] ? Number(range[1]) : Math.max(0, data.length - Number(range[2]))
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1
+      if (start > end) {
+        response.writeHead(416, { 'Content-Range': `bytes */${data.length}` }).end()
+        return
+      }
+      response.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${data.length}`,
+        'Content-Length': end - start + 1,
+      }).end(data.subarray(start, end + 1))
+      return
+    }
+  }
+  response.writeHead(200, { 'Content-Length': data.length }).end(request.method === 'HEAD' ? undefined : data)
+}
+
 export function makeServer(provider, { tls, password } = {}) {
   const token = randomBytes(32).toString('base64url')
   const cookieName = '__Host-vaani-phone'
@@ -47,10 +70,15 @@ export function makeServer(provider, { tls, password } = {}) {
   }
 
   const handler = async (request, response) => {
+    const path = request.url?.split('?')[0]
     response.setHeader('X-Content-Type-Options', 'nosniff')
     response.setHeader('Cache-Control', credentials.length ? 'private, no-store' : 'no-cache')
     response.setHeader('Permissions-Policy', 'microphone=(self)')
     response.setHeader('Referrer-Policy', 'no-referrer')
+    if (request.method === 'GET' && path === '/healthz') {
+      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('ok\n')
+      return
+    }
     if (!authorized(request)) {
       if (!hasCredentials(request)) {
         response.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Interpreter phone test", charset="UTF-8"' }).end()
@@ -58,17 +86,16 @@ export function makeServer(provider, { tls, password } = {}) {
       }
       response.setHeader('Set-Cookie', `${cookieName}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict`)
     }
-    const path = request.url?.split('?')[0]
     if (request.method === 'GET' && path === '/api/status') {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       response.end(JSON.stringify({ configured: Boolean(provider) }))
       return
     }
-    const asset = request.method === 'GET' && assets.get(path)
+    const asset = ['GET', 'HEAD'].includes(request.method) && assets.get(path)
     if (!asset) { response.writeHead(404).end(); return }
     try {
       const data = await readFile(new URL(`./public/${asset[0]}`, import.meta.url))
-      response.writeHead(200, { 'Content-Type': asset[1] }).end(data)
+      serveAsset(request, response, asset[1], data)
     } catch {
       response.writeHead(500).end()
     }
@@ -107,13 +134,14 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const privateProxy = process.env.VAANI_BEHIND_HTTPS_PROXY === '1'
   if (Boolean(certPath) !== Boolean(keyPath)) throw new Error('Set both VAANI_TLS_CERT and VAANI_TLS_KEY')
   if (password && password.length < 16) throw new Error('Use at least 16 characters for VAANI_PHONE_PASSWORD')
-  if (key && !['127.0.0.1', 'localhost', '::1'].includes(host) && (!password || (!certPath && !privateProxy))) {
+  const publicRenderService = process.env.RENDER === 'true' && Boolean(process.env.RENDER_EXTERNAL_HOSTNAME)
+  if (key && !publicRenderService && !['127.0.0.1', 'localhost', '::1'].includes(host) && (!password || (!certPath && !privateProxy))) {
     throw new Error('A non-loopback listener requires VAANI_PHONE_PASSWORD and direct TLS or a private HTTPS reverse proxy')
   }
   const tls = certPath ? { cert: await readFile(certPath), key: await readFile(keyPath) } : null
   const urlHost = host.includes(':') ? `[${host}]` : host
   makeServer(key ? createProvider(key) : null, { tls, password }).listen(port, host, () => {
-    console.log(`Voice interpreter listening at ${tls ? 'https' : 'http'}://${urlHost}:${port}`)
+    console.log(`Apno Jaisa listening at ${tls ? 'https' : 'http'}://${urlHost}:${port}`)
     if (!key) console.log('Recorded demo is available without a key.')
   })
 }
